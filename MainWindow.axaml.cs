@@ -1,5 +1,4 @@
 using System;
-using System.Collections.ObjectModel;
 using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -8,51 +7,50 @@ namespace notatnik;
 
 public partial class MainWindow : Window
 {
-    private readonly NoteStore _store = NoteStore.InProjectFolder();
-    private readonly ObservableCollection<Note> _notes = new();
+    private readonly NotesStore _store = NotesStore.CreateDefault();
 
     public MainWindow()
     {
         InitializeComponent();
-        NotesList.ItemsSource = _notes;
+        FilePathText.Text = $"Plik: {_store.FilePath}";
         ReloadNotes();
     }
 
-    private void OnSaveClick(object? sender, RoutedEventArgs e)
+    private void SaveButton_Click(object? sender, RoutedEventArgs e)
     {
-        var title = TitleBox.Text?.Trim() ?? "";
-        var content = ContentBox.Text ?? "";
+        string title = TitleBox.Text?.Trim() ?? "";
+        string content = ContentBox.Text ?? "";
 
-        if (title.Length == 0 || content.Trim().Length == 0)
+        if (title.Length == 0 && content.Trim().Length == 0)
         {
-            StatusText.Text = "Podaj tytuł i treść notatki.";
+            StatusText.Text = "Wpisz tytuł lub treść notatki.";
             return;
         }
 
         try
         {
-            _store.Add(title, content, DateTime.Now);
+            _store.Add(new Note(title, DateTime.Now, content));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            StatusText.Text = $"Nie udało się zapisać: {ex.Message}";
+            StatusText.Text = $"Nie udało się zapisać notatki: {ex.Message}";
             return;
         }
 
         TitleBox.Text = "";
         ContentBox.Text = "";
-        StatusText.Text = $"Zapisano do {_store.FilePath}";
+        StatusText.Text = "Notatka zapisana.";
         ReloadNotes();
         TitleBox.Focus();
     }
 
+    private void ReloadButton_Click(object? sender, RoutedEventArgs e) => ReloadNotes();
+
     private void ReloadNotes()
     {
-        _notes.Clear();
         try
         {
-            foreach (var note in _store.Load())
-                _notes.Add(note);
+            NotesList.ItemsSource = _store.Load();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
