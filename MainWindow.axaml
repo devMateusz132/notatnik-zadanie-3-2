@@ -1,4 +1,4 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -7,39 +7,39 @@
         x:Class="notatnik.MainWindow"
         Width="900" Height="550" MinWidth="600" MinHeight="400"
         Title="Notatnik">
-    <Grid ColumnDefinitions="260,*" Margin="12" ColumnSpacing="12">
+    <Grid ColumnDefinitions="*,16,*" Margin="16">
+
+        <!-- Nowa notatka -->
+        <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto">
+            <TextBlock Grid.Row="0" Text="Tytuł" Margin="0,0,0,4" />
+            <TextBox Grid.Row="1" x:Name="TitleBox" PlaceholderText="Tytuł notatki" />
+            <TextBlock Grid.Row="2" Text="Treść" Margin="0,12,0,4" />
+            <TextBox Grid.Row="3" x:Name="ContentBox"
+                     PlaceholderText="Treść notatki"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     VerticalContentAlignment="Top" />
+            <Grid Grid.Row="4" ColumnDefinitions="Auto,*" Margin="0,12,0,0">
+                <Button Grid.Column="0" x:Name="SaveButton" Content="Zapisz" Click="SaveButton_Click" />
+                <TextBlock Grid.Column="1" x:Name="StatusText" Margin="12,0,0,0"
+                           VerticalAlignment="Center" TextWrapping="Wrap" />
+            </Grid>
+        </Grid>
 
         <!-- Lista zapisanych notatek -->
-        <DockPanel Grid.Column="0">
-            <TextBlock DockPanel.Dock="Top" Text="Zapisane notatki" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <Button DockPanel.Dock="Bottom" Name="NewButton" Content="Nowa notatka"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Margin="0,8,0,0" Click="NewButton_Click" />
-            <ListBox Name="NotesList" SelectionChanged="NotesList_SelectionChanged">
+        <Grid Grid.Column="2" RowDefinitions="Auto,*">
+            <TextBlock Grid.Row="0" Text="Zapisane notatki" Margin="0,0,0,4" />
+            <ListBox Grid.Row="1" x:Name="NotesList">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="local:Note">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding SavedAtText}" FontSize="11" Opacity="0.7" />
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding CreatedText}" FontSize="12" Opacity="0.7" />
+                            <TextBlock Text="{Binding Content}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-        </DockPanel>
-
-        <!-- Edycja notatki -->
-        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
-            <TextBlock Grid.Row="0" Text="Tytuł" />
-            <TextBox Grid.Row="1" Name="TitleBox" PlaceholderText="Tytuł notatki" MaxLength="200" />
-            <TextBlock Grid.Row="2" Text="Treść" Margin="0,6,0,0" />
-            <TextBox Grid.Row="3" Name="ContentBox" PlaceholderText="Treść notatki"
-                     AcceptsReturn="True" TextWrapping="Wrap"
-                     VerticalContentAlignment="Top" />
-            <DockPanel Grid.Row="4" Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" Name="SaveButton" Content="Zapisz"
-                        Classes="accent" Click="SaveButton_Click" />
-                <TextBlock Name="StatusText" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
-            </DockPanel>
         </Grid>
     </Grid>
 </Window>

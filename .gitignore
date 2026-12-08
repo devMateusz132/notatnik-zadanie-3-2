@@ -485,3 +485,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# plik z notatkami tworzony przez aplikację (kopie wyników są w rundy/)
+notatki.md
+notatki.md.tmp
