@@ -7,18 +7,24 @@ namespace notatnik;
 
 public partial class MainWindow : Window
 {
-    private readonly NoteStore _store = new();
+    private readonly NotesStore _store = NotesStore.ForProjectFolder();
     private readonly ObservableCollection<Note> _notes = new();
 
     public MainWindow()
     {
         InitializeComponent();
         NotesList.ItemsSource = _notes;
+        ReloadNotes();
+    }
 
+    private void ReloadNotes()
+    {
+        _notes.Clear();
         try
         {
             foreach (var note in _store.Load())
                 _notes.Add(note);
+            StatusText.Text = $"Plik: {_store.FilePath}";
         }
         catch (Exception ex)
         {
@@ -26,30 +32,27 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnSaveClick(object? sender, RoutedEventArgs e)
+    private void SaveButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        var title = TitleBox.Text?.Trim() ?? "";
-        var content = ContentBox.Text ?? "";
-
-        if (title.Length == 0)
-        {
-            StatusText.Text = "Podaj tytuł notatki.";
-            TitleBox.Focus();
-            return;
-        }
-
         try
         {
-            var note = _store.Add(title, content);
-            _notes.Insert(0, note); // najnowsza na górze, tak jak w pliku
-            TitleBox.Text = "";
-            ContentBox.Text = "";
-            StatusText.Text = $"Zapisano do {_store.FilePath}";
-            TitleBox.Focus();
+            _store.Add(TitleBox.Text ?? "", BodyBox.Text ?? "", DateTime.Now);
+        }
+        catch (ArgumentException ex)
+        {
+            StatusText.Text = ex.Message;
+            return;
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Błąd zapisu: {ex.Message}";
+            StatusText.Text = $"Nie udało się zapisać notatki: {ex.Message}";
+            return;
         }
+
+        TitleBox.Text = "";
+        BodyBox.Text = "";
+        ReloadNotes();
+        StatusText.Text = $"Zapisano w {_store.FilePath}";
+        TitleBox.Focus();
     }
 }
