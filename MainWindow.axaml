@@ -1,53 +1,42 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="using:notatnik"
+        xmlns:local="clr-namespace:notatnik"
         mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="550"
         x:Class="notatnik.MainWindow"
-        Width="900" Height="600" MinWidth="600" MinHeight="400"
+        Width="900" Height="550" MinWidth="600" MinHeight="400"
         Title="Notatnik">
-    <Grid ColumnDefinitions="*,12,*" Margin="12">
-
-        <!-- Nowa notatka -->
-        <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
-            <TextBlock Grid.Row="0" Text="Nowa notatka" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
-            <TextBlock Grid.Row="1" Text="Tytuł" Margin="0,0,0,4"/>
-            <TextBox Grid.Row="2" x:Name="TitleBox" PlaceholderText="Tytuł notatki" Margin="0,0,0,8"/>
-            <TextBlock Grid.Row="3" Text="Treść" Margin="0,0,0,4"/>
-            <TextBox Grid.Row="4" x:Name="ContentBox" PlaceholderText="Treść notatki"
+    <Grid ColumnDefinitions="*,16,*" Margin="16">
+        <!-- Edytor nowej notatki -->
+        <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+            <TextBlock Grid.Row="0" Text="Tytuł" Margin="0,0,0,4" />
+            <TextBox Grid.Row="1" x:Name="TitleBox" AcceptsReturn="False" />
+            <TextBlock Grid.Row="2" Text="Treść" Margin="0,12,0,4" />
+            <TextBox Grid.Row="3" x:Name="BodyBox"
                      AcceptsReturn="True" TextWrapping="Wrap"
-                     VerticalContentAlignment="Top"/>
-            <Button Grid.Row="5" x:Name="SaveButton" Content="Zapisz notatkę"
-                    HorizontalAlignment="Right" Margin="0,8,0,0"
-                    HotKey="Ctrl+S" Click="SaveButton_Click"
-                    ToolTip.Tip="Zapisz (Ctrl+S)"/>
-            <TextBlock Grid.Row="6" x:Name="StatusText" TextWrapping="Wrap" Opacity="0.7" Margin="0,8,0,0"/>
+                     VerticalContentAlignment="Top" />
+            <Button Grid.Row="4" x:Name="SaveButton" Content="Zapisz"
+                    Margin="0,12,0,0" HorizontalAlignment="Left"
+                    Click="SaveButton_OnClick" />
+            <TextBlock Grid.Row="5" x:Name="StatusText" Margin="0,8,0,0"
+                       TextWrapping="Wrap" Opacity="0.8" />
         </Grid>
 
-        <!-- Zapisane notatki -->
-        <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                <TextBlock Text="Zapisane notatki (najnowsze na górze)" FontSize="18" FontWeight="SemiBold"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <Button Grid.Column="1" Content="Odśwież" Click="ReloadButton_Click"
-                        ToolTip.Tip="Wczytaj ponownie plik (np. po ręcznej edycji)"/>
-            </Grid>
+        <!-- Lista zapisanych notatek -->
+        <Grid Grid.Column="2" RowDefinitions="Auto,*">
+            <TextBlock Grid.Row="0" Text="Zapisane notatki" Margin="0,0,0,4" />
             <ListBox Grid.Row="1" x:Name="NotesList">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="local:Note">
                         <StackPanel Spacing="2" Margin="0,4">
-                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding CreatedText}" IsVisible="{Binding HasCreated}"
-                                       FontSize="12" Opacity="0.6"/>
-                            <TextBlock Text="{Binding Content}" TextWrapping="Wrap" MaxLines="6"
-                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Date}" FontSize="12" Opacity="0.7" />
+                            <TextBlock Text="{Binding Body}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-            <SelectableTextBlock Grid.Row="2" x:Name="FilePathText" FontSize="11" Opacity="0.6"
-                                 TextWrapping="Wrap" Margin="0,8,0,0"/>
         </Grid>
     </Grid>
 </Window>

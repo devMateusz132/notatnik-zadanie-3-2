@@ -3,213 +3,125 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace notatnik;
 
-public sealed record Note(string Title, DateTime? Created, string Content)
+public sealed class Note
 {
-    public string CreatedText => Created?.ToString(NotesStore.DateFormat, CultureInfo.InvariantCulture) ?? "";
-    public bool HasCreated => Created is not null;
+    public required string Date { get; init; }
+    public required string Title { get; init; }
+    public required string Body { get; init; }
+
+    public string Header => $"{Date} — {Title}";
 }
 
 /// <summary>
-/// Notatki są trzymane w zwykłym pliku Markdown (UTF-8), który da się czytać
-/// i poprawiać w edytorze tekstu, a GitHub ładnie go wyświetla. Format:
+/// Zapis i odczyt notatek w pliku Markdown:
 ///
-///   # Notatki
+/// ## 2026-09-08 14:32 — Tytuł notatki
 ///
-///   ## Tytuł notatki
-///   *2026-12-08 14:30*
+/// treść notatki
 ///
-///   Treść notatki...
-///
-///   ---
-///
-/// Najnowsze notatki są na górze pliku. Linia z datą jest opcjonalna
-/// (ręcznie dopisane notatki nie muszą jej mieć).
+/// Najnowsza notatka jest na górze pliku, wpisy oddziela jedna pusta linia.
 /// </summary>
 public sealed class NotesStore
 {
     public const string FileName = "notatki.md";
-    public const string DateFormat = "yyyy-MM-dd HH:mm";
-    private const string Header = "# Notatki";
-    private const string NoteHeadingPrefix = "## ";
-    private const string Separator = "---";
+    private const string DateFormat = "yyyy-MM-dd HH:mm";
+    private const string Dash = "—"; // —
 
-    private static readonly Regex DateLine = new(@"^\*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\*$");
+    private static readonly Regex HeaderRegex =
+        new(@"^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) — (.+)$", RegexOptions.CultureInvariant);
 
-    // Bez BOM — czytelniej w edytorach i na GitHubie; polskie znaki zostają poprawnie zapisane.
-    private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    // UTF-8 bez BOM, żeby polskie znaki zostały polskimi znakami.
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     public string FilePath { get; }
 
-    public NotesStore(string filePath) => FilePath = filePath;
-
-    /// <summary>
-    /// Plik leży w katalogu projektu (obok .csproj), żeby trafiał do repozytorium.
-    /// Gdy aplikacja działa poza katalogiem projektu, plik ląduje obok programu.
-    /// </summary>
-    public static NotesStore CreateDefault()
+    public NotesStore(string filePath)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (dir.EnumerateFiles("*.csproj").Any())
-                return new NotesStore(Path.Combine(dir.FullName, FileName));
-            dir = dir.Parent;
-        }
-        return new NotesStore(Path.Combine(AppContext.BaseDirectory, FileName));
+        FilePath = filePath;
     }
 
-    /// <summary>Wczytuje notatki w kolejności z pliku (najnowsze na górze).</summary>
+    public static NotesStore ForProjectFolder() => new(Path.Combine(FindProjectDirectory(), FileName));
+
+    /// <summary>Wczytuje notatki w kolejności z pliku (najnowsza pierwsza).</summary>
     public List<Note> Load()
     {
         var notes = new List<Note>();
         if (!File.Exists(FilePath))
             return notes;
 
-        var lines = SplitLines(File.ReadAllText(FilePath, Utf8));
+        var lines = SplitLines(File.ReadAllText(FilePath, Encoding.UTF8));
 
-        string? title = null;
+        string? date = null, title = null;
         var body = new List<string>();
+
+        void Flush()
+        {
+            if (date is not null && title is not null)
+                notes.Add(new Note { Date = date, Title = title, Body = string.Join("\n", TrimEmptyLines(body)) });
+            body.Clear();
+        }
+
         foreach (var line in lines)
         {
-            if (line.StartsWith(NoteHeadingPrefix, StringComparison.Ordinal))
+            var match = HeaderRegex.Match(line);
+            if (match.Success)
             {
-                if (title is not null)
-                    notes.Add(ParseNote(title, body));
-                title = line[NoteHeadingPrefix.Length..].Trim();
-                body.Clear();
+                Flush();
+                date = match.Groups[1].Value;
+                title = match.Groups[2].Value;
             }
-            else if (title is not null)
+            else if (date is not null)
             {
                 body.Add(line);
             }
-            // Wszystko przed pierwszym "## " (nagłówek pliku itp.) jest pomijane.
         }
-        if (title is not null)
-            notes.Add(ParseNote(title, body));
-
+        Flush();
         return notes;
     }
 
-    /// <summary>
-    /// Dopisuje notatkę na górze listy. Plik jest za każdym razem czytany na nowo,
-    /// a nowa notatka jest wstawiana do istniejącego tekstu — ręczne poprawki
-    /// zrobione w edytorze (także przy otwartej aplikacji) nie są nadpisywane.
-    /// </summary>
-    public void Add(Note note)
+    /// <summary>Dopisuje nową notatkę na górę pliku. Zwraca zapisaną notatkę.</summary>
+    public Note Add(string title, string body, DateTime when)
     {
-        string existing = File.Exists(FilePath) ? File.ReadAllText(FilePath, Utf8) : "";
-        string nl = existing.Contains("\r\n") ? "\r\n" : "\n";
+        var cleanTitle = NormalizeTitle(title);
+        var bodyLines = NormalizeBody(body);
 
-        var block = FormatNote(note, nl);
+        if (cleanTitle.Length == 0)
+            throw new ArgumentException("Tytuł nie może być pusty.");
+        if (bodyLines.Count == 0)
+            throw new ArgumentException("Treść nie może być pusta.");
+        if (bodyLines.Any(l => HeaderRegex.IsMatch(l)))
+            throw new ArgumentException("Linia treści nie może wyglądać jak nagłówek notatki (## RRRR-MM-DD GG:MM — …).");
 
-        string result;
-        if (existing.Length == 0)
+        var date = when.ToString(DateFormat, CultureInfo.InvariantCulture);
+
+        var existing = File.Exists(FilePath) ? File.ReadAllText(FilePath, Encoding.UTF8) : "";
+        // Zachowujemy styl końców linii istniejącego pliku (np. po edycji w Notatniku Windows).
+        var nl = existing.Contains("\r\n") ? "\r\n" : "\n";
+
+        var entry = $"## {date} {Dash} {cleanTitle}{nl}{nl}{string.Join(nl, bodyLines)}";
+
+        var rest = existing.TrimStart('﻿', '\r', '\n');
+        string content;
+        if (rest.Trim().Length == 0)
         {
-            result = Header + nl + nl + block;
+            content = entry + nl;
         }
         else
         {
-            int insertAt = FindFirstNoteHeading(existing);
-            if (insertAt >= 0)
-            {
-                result = existing[..insertAt] + block + nl + existing[insertAt..];
-            }
-            else
-            {
-                // Brak notatek w pliku — dopisz za tym, co już jest (np. za nagłówkiem).
-                string head = existing.TrimEnd('\r', '\n');
-                result = (head.Length > 0 ? head + nl + nl : "") + block;
-            }
+            content = entry + nl + nl + rest;
+            if (!content.EndsWith('\n'))
+                content += nl;
         }
 
-        WriteAtomically(result);
+        WriteAtomically(content);
+        return new Note { Date = date, Title = cleanTitle, Body = string.Join("\n", bodyLines) };
     }
-
-    private static string FormatNote(Note note, string nl)
-    {
-        var sb = new StringBuilder();
-        string title = string.IsNullOrWhiteSpace(note.Title) ? "Bez tytułu" : note.Title.Trim();
-        // Tytuł musi być jednoliniowy.
-        title = string.Join(" ", SplitLines(title).Select(l => l.Trim()).Where(l => l.Length > 0));
-
-        sb.Append(NoteHeadingPrefix).Append(title).Append(nl);
-        if (note.Created is { } created)
-            sb.Append('*').Append(created.ToString(DateFormat, CultureInfo.InvariantCulture)).Append('*').Append(nl);
-        sb.Append(nl);
-
-        string text = note.Content.Trim('\r', '\n');
-        if (text.Trim().Length > 0)
-        {
-            foreach (var line in SplitLines(text))
-                sb.Append(EscapeContentLine(line.TrimEnd())).Append(nl);
-            // Pusta linia przed "---" jest konieczna — inaczej GitHub potraktowałby
-            // ostatnią linię treści jako nagłówek.
-            sb.Append(nl);
-        }
-
-        sb.Append(Separator).Append(nl);
-        return sb.ToString();
-    }
-
-    private static Note ParseNote(string title, List<string> body)
-    {
-        int start = 0;
-        int end = body.Count;
-
-        // Pomiń puste linie na początku.
-        while (start < end && string.IsNullOrWhiteSpace(body[start])) start++;
-
-        DateTime? created = null;
-        if (start < end)
-        {
-            var m = DateLine.Match(body[start].Trim());
-            if (m.Success && DateTime.TryParseExact(m.Groups[1].Value, DateFormat,
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-            {
-                created = dt;
-                start++;
-            }
-        }
-
-        // Pomiń puste linie i końcowy separator "---".
-        while (end > start && string.IsNullOrWhiteSpace(body[end - 1])) end--;
-        if (end > start && body[end - 1].Trim() == Separator) end--;
-        while (end > start && string.IsNullOrWhiteSpace(body[end - 1])) end--;
-        while (start < end && string.IsNullOrWhiteSpace(body[start])) start++;
-
-        var content = string.Join("\n", body.Skip(start).Take(end - start).Select(UnescapeContentLine));
-        return new Note(title.Length == 0 ? "Bez tytułu" : title, created, content);
-    }
-
-    // Linia treści zaczynająca się od "## " wyglądałaby jak początek nowej notatki,
-    // więc zapisujemy ją jako "\## " (w Markdownie to po prostu tekst "## ").
-    private static string EscapeContentLine(string line) =>
-        line.StartsWith(NoteHeadingPrefix, StringComparison.Ordinal) ? "\\" + line : line;
-
-    private static string UnescapeContentLine(string line) =>
-        line.StartsWith("\\" + NoteHeadingPrefix, StringComparison.Ordinal) ? line[1..] : line;
-
-    private static int FindFirstNoteHeading(string text)
-    {
-        int pos = 0;
-        while (pos <= text.Length)
-        {
-            if (string.CompareOrdinal(text, pos, NoteHeadingPrefix, 0, NoteHeadingPrefix.Length) == 0)
-                return pos;
-            int next = text.IndexOf('\n', pos);
-            if (next < 0) return -1;
-            pos = next + 1;
-        }
-        return -1;
-    }
-
-    private static string[] SplitLines(string text) =>
-        text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
 
     private void WriteAtomically(string content)
     {
@@ -217,8 +129,45 @@ public sealed class NotesStore
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
 
-        string tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, content, Utf8);
+        var tmp = FilePath + ".tmp";
+        File.WriteAllText(tmp, content, Utf8NoBom);
         File.Move(tmp, FilePath, overwrite: true);
+    }
+
+    private static string NormalizeTitle(string? title) =>
+        Regex.Replace(title ?? "", @"[\r\n\t]+", " ").Trim();
+
+    private static List<string> NormalizeBody(string? body) =>
+        TrimEmptyLines(SplitLines(body ?? "").Select(l => l.TrimEnd()).ToList());
+
+    private static List<string> SplitLines(string text) =>
+        text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').ToList();
+
+    private static List<string> TrimEmptyLines(IReadOnlyList<string> lines)
+    {
+        int start = 0, end = lines.Count;
+        while (start < end && string.IsNullOrWhiteSpace(lines[start])) start++;
+        while (end > start && string.IsNullOrWhiteSpace(lines[end - 1])) end--;
+        return lines.Skip(start).Take(end - start).ToList();
+    }
+
+    /// <summary>
+    /// Folder projektu (ten z notatnik.csproj). Ścieżka jest wpisywana do assembly przy kompilacji;
+    /// awaryjnie szukamy pliku .csproj w górę od katalogu z exe.
+    /// </summary>
+    private static string FindProjectDirectory()
+    {
+        var fromBuild = typeof(NotesStore).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "ProjectDirectory")?.Value;
+        if (!string.IsNullOrEmpty(fromBuild) && Directory.Exists(fromBuild))
+            return fromBuild;
+
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (dir.EnumerateFiles("*.csproj").Any())
+                return dir.FullName;
+        }
+        return AppContext.BaseDirectory;
     }
 }

@@ -1,5 +1,5 @@
 using System;
-using System.IO;
+using System.Collections.ObjectModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
@@ -7,54 +7,52 @@ namespace notatnik;
 
 public partial class MainWindow : Window
 {
-    private readonly NotesStore _store = NotesStore.CreateDefault();
+    private readonly NotesStore _store = NotesStore.ForProjectFolder();
+    private readonly ObservableCollection<Note> _notes = new();
 
     public MainWindow()
     {
         InitializeComponent();
-        FilePathText.Text = $"Plik: {_store.FilePath}";
+        NotesList.ItemsSource = _notes;
         ReloadNotes();
     }
 
-    private void SaveButton_Click(object? sender, RoutedEventArgs e)
+    private void ReloadNotes()
     {
-        string title = TitleBox.Text?.Trim() ?? "";
-        string content = ContentBox.Text ?? "";
-
-        if (title.Length == 0 && content.Trim().Length == 0)
-        {
-            StatusText.Text = "Wpisz tytuł lub treść notatki.";
-            return;
-        }
-
+        _notes.Clear();
         try
         {
-            _store.Add(new Note(title, DateTime.Now, content));
+            foreach (var note in _store.Load())
+                _notes.Add(note);
+            StatusText.Text = $"Plik: {_store.FilePath}";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Nie udało się wczytać notatek: {ex.Message}";
+        }
+    }
+
+    private void SaveButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _store.Add(TitleBox.Text ?? "", BodyBox.Text ?? "", DateTime.Now);
+        }
+        catch (ArgumentException ex)
+        {
+            StatusText.Text = ex.Message;
+            return;
+        }
+        catch (Exception ex)
         {
             StatusText.Text = $"Nie udało się zapisać notatki: {ex.Message}";
             return;
         }
 
         TitleBox.Text = "";
-        ContentBox.Text = "";
-        StatusText.Text = "Notatka zapisana.";
+        BodyBox.Text = "";
         ReloadNotes();
+        StatusText.Text = $"Zapisano w {_store.FilePath}";
         TitleBox.Focus();
-    }
-
-    private void ReloadButton_Click(object? sender, RoutedEventArgs e) => ReloadNotes();
-
-    private void ReloadNotes()
-    {
-        try
-        {
-            NotesList.ItemsSource = _store.Load();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            StatusText.Text = $"Nie udało się wczytać notatek: {ex.Message}";
-        }
     }
 }
