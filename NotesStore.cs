@@ -130,8 +130,20 @@ public sealed class NotesStore
             Directory.CreateDirectory(dir);
 
         var tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, content, Utf8NoBom);
-        File.Move(tmp, FilePath, overwrite: true);
+        try
+        {
+            File.WriteAllText(tmp, content, Utf8NoBom);
+            File.Move(tmp, FilePath, overwrite: true);
+        }
+        catch (Exception)
+        {
+            // Zapis się nie udał (np. notatki.md jest tylko do odczytu):
+            // sprzątamy plik tymczasowy, żeby nie został na dysku, i przekazujemy błąd
+            // do okna, które pokaże jego powód w StatusText.
+            if (File.Exists(tmp))
+                File.Delete(tmp);
+            throw;
+        }
     }
 
     private static string NormalizeTitle(string? title) =>

@@ -45,14 +45,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Nie udało się zapisać notatki: {ex.Message}";
+            StatusText.Text = $"Nie udało się zapisać: {ex.Message}";
             return;
         }
 
         TitleBox.Text = "";
         BodyBox.Text = "";
         ReloadNotes();
-        StatusText.Text = $"Zapisano w {_store.FilePath}";
+        StatusText.Text = "Zapisano";
         TitleBox.Focus();
     }
 }
