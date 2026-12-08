@@ -26,7 +26,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveButton_Click(object? sender, RoutedEventArgs e)
+    private void OnSaveClick(object? sender, RoutedEventArgs e)
     {
         var title = TitleBox.Text?.Trim() ?? "";
         var content = ContentBox.Text ?? "";
@@ -37,17 +37,11 @@ public partial class MainWindow : Window
             TitleBox.Focus();
             return;
         }
-        if (content.Trim().Length == 0)
-        {
-            StatusText.Text = "Wpisz treść notatki.";
-            ContentBox.Focus();
-            return;
-        }
 
         try
         {
             var note = _store.Add(title, content);
-            _notes.Insert(0, note);
+            _notes.Insert(0, note); // najnowsza na górze, tak jak w pliku
             TitleBox.Text = "";
             ContentBox.Text = "";
             StatusText.Text = $"Zapisano do {_store.FilePath}";

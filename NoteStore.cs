@@ -8,65 +8,62 @@ using System.Text.RegularExpressions;
 
 namespace notatnik;
 
+public record Note(string Date, string Title, string Content);
+
 /// <summary>
-/// Zapis i odczyt notatek w jednym pliku Markdown (notatki.md w folderze projektu).
-/// Format wpisu:
-///   ## yyyy-MM-dd HH:mm — Tytuł
-///   (pusta linia)
-///   treść (może mieć kilka linii)
-/// Między wpisami pusta linia, najnowszy wpis na górze pliku.
+/// Zapis i odczyt notatek z pliku notatki.md w formacie:
+///
+/// ## 2026-09-08 14:32 — Tytuł notatki
+///
+/// treść notatki
+///
+/// Najnowsza notatka jest na górze pliku, wpisy oddziela pusta linia.
 /// </summary>
-public sealed class NoteStore
+public class NoteStore
 {
     private const string FileName = "notatki.md";
     private const string DateFormat = "yyyy-MM-dd HH:mm";
-    private const string Dash = "—"; // pauza "—"
 
-    // UTF-8 bez BOM - polskie znaki zostają polskimi znakami.
+    // UTF-8 bez BOM — polskie znaki zostają polskimi znakami.
     private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     private static readonly Regex HeaderRegex =
-        new(@"^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) " + Dash + " (.*)$", RegexOptions.Compiled);
+        new(@"^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) — (.*)$", RegexOptions.Compiled);
 
     public string FilePath { get; }
 
-    public NoteStore(string? filePath = null)
-    {
-        FilePath = filePath ?? Path.Combine(FindProjectDirectory(), FileName);
-    }
+    public NoteStore() : this(Path.Combine(FindProjectDirectory(), FileName)) { }
 
-    /// <summary>Wczytuje notatki w kolejności z pliku (najnowsze pierwsze).</summary>
+    public NoteStore(string filePath) => FilePath = filePath;
+
     public List<Note> Load()
     {
         var notes = new List<Note>();
         if (!File.Exists(FilePath))
             return notes;
 
-        var lines = NormalizeNewLines(File.ReadAllText(FilePath, Utf8)).Split('\n');
+        var lines = Normalize(File.ReadAllText(FilePath, Utf8)).Split('\n');
 
-        DateTime? date = null;
-        string title = "";
+        string? date = null, title = null;
         var body = new List<string>();
 
         void Flush()
         {
-            if (date is null) return;
-            notes.Add(new Note(date.Value, title, TrimBlankLines(body)));
+            if (date != null)
+                notes.Add(new Note(date, title!, TrimBlankLines(body)));
             body.Clear();
         }
 
         foreach (var line in lines)
         {
             var m = HeaderRegex.Match(line);
-            if (m.Success &&
-                DateTime.TryParseExact(m.Groups[1].Value, DateFormat, CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var parsed))
+            if (m.Success)
             {
                 Flush();
-                date = parsed;
-                title = m.Groups[2].Value.Trim();
+                date = m.Groups[1].Value;
+                title = m.Groups[2].Value;
             }
-            else if (date is not null)
+            else if (date != null)
             {
                 body.Add(line);
             }
@@ -76,53 +73,54 @@ public sealed class NoteStore
         return notes;
     }
 
-    /// <summary>Dopisuje notatkę na górze pliku.</summary>
     public Note Add(string title, string content)
     {
-        var note = new Note(DateTime.Now, CleanTitle(title), TrimBlankLines(NormalizeNewLines(content).Split('\n')));
+        title = Regex.Replace(title, @"\s*[\r\n]+\s*", " ").Trim();
+        content = TrimBlankLines(Normalize(content).Split('\n').Select(l => l.TrimEnd()).ToList());
 
-        var entry = $"## {note.CreatedText} {Dash} {note.Title}\n\n{note.Content}\n";
+        var note = new Note(DateTime.Now.ToString(DateFormat, CultureInfo.InvariantCulture), title, content);
+
+        var entry = $"## {note.Date} — {note.Title}";
+        if (content.Length > 0)
+            entry += "\n\n" + content;
 
         var existing = File.Exists(FilePath)
-            ? NormalizeNewLines(File.ReadAllText(FilePath, Utf8)).TrimStart('\n')
+            ? Normalize(File.ReadAllText(FilePath, Utf8)).Trim('\n')
             : "";
 
-        var text = existing.Length == 0 ? entry : entry + "\n" + existing;
+        var text = existing.Length > 0
+            ? entry + "\n\n" + existing + "\n"
+            : entry + "\n";
 
-        // Zapis przez plik tymczasowy, żeby błąd w trakcie zapisu nie uszkodził istniejących notatek.
-        var tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, text, Utf8);
-        File.Move(tmp, FilePath, overwrite: true);
-
+        File.WriteAllText(FilePath, text, Utf8);
         return note;
     }
 
-    private static string CleanTitle(string title) =>
-        string.Join(' ', NormalizeNewLines(title).Split('\n', StringSplitOptions.RemoveEmptyEntries)).Trim();
+    private static string Normalize(string text) =>
+        text.TrimStart('﻿').Replace("\r\n", "\n").Replace('\r', '\n');
 
-    private static string NormalizeNewLines(string s) => s.Replace("\r\n", "\n").Replace('\r', '\n');
-
-    private static string TrimBlankLines(IEnumerable<string> lines)
+    private static string TrimBlankLines(List<string> lines)
     {
-        var list = lines.Select(l => l.TrimEnd()).ToList();
-        while (list.Count > 0 && list[0].Length == 0) list.RemoveAt(0);
-        while (list.Count > 0 && list[^1].Length == 0) list.RemoveAt(list.Count - 1);
-        return string.Join('\n', list);
+        int start = 0, end = lines.Count;
+        while (start < end && string.IsNullOrWhiteSpace(lines[start])) start++;
+        while (end > start && string.IsNullOrWhiteSpace(lines[end - 1])) end--;
+        return string.Join("\n", lines.Skip(start).Take(end - start));
     }
 
     /// <summary>
-    /// Szuka folderu projektu (z plikiem .csproj), idąc w górę od katalogu z plikiem wykonywalnym
-    /// (np. bin/Debug/net11.0). Gdy go nie znajdzie, używa katalogu aplikacji.
+    /// Szuka folderu projektu (tego z plikiem .csproj), idąc w górę od katalogu
+    /// z plikiem wykonywalnym (bin/Debug/netX.0/...). Gdy go nie znajdzie,
+    /// używa bieżącego katalogu roboczego.
     /// </summary>
     private static string FindProjectDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
+        while (dir != null)
         {
-            if (dir.EnumerateFiles("notatnik.csproj").Any())
+            if (dir.EnumerateFiles("*.csproj").Any())
                 return dir.FullName;
             dir = dir.Parent;
         }
-        return AppContext.BaseDirectory;
+        return Directory.GetCurrentDirectory();
     }
 }
